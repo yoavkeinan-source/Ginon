@@ -1021,6 +1021,8 @@ body{transition:background .3s,color .3s;}
   <div class="mb" id="pd-b"></div>
 </div></div>
 
+<div class="ov" id="m-bd" style="z-index:300;"><div class="modal"><div class="mh"><h3>כיתוב העבודה בחשבון</h3><button class="mc" onclick="closeM('m-bd')">×</button></div><div class="mb"><div style="font-size:12px;color:var(--gray4);margin-bottom:8px;">הכיתוב משפיע רק על החשבון וההודעה. תיאור העבודה ביומן לא משתנה.</div><input id="bd-in" type="text" style="width:100%;padding:12px;border:1.5px solid var(--gray3);border-radius:12px;background:var(--card);color:var(--gray);font-family:inherit;font-size:15px;" placeholder="למשל: גיזום גדר חיה ופינוי גזם"></div><div class="mf"><button class="btn btn-gray" onclick="saveBillDesc(true)">איפוס</button><button class="btn btn-g" onclick="saveBillDesc()">שמור</button></div></div></div>
+<div class="ov" id="m-bmsg" style="z-index:300;"><div class="modal"><div class="mh"><h3>עריכת ההודעה</h3><button class="mc" onclick="closeM('m-bmsg')">×</button></div><div class="mb"><textarea id="bmsg-t" rows="12" style="width:100%;padding:12px;border:1.5px solid var(--gray3);border-radius:12px;background:var(--card);color:var(--gray);font-family:inherit;font-size:15px;line-height:1.5;"></textarea></div><div class="mf"><button class="btn btn-gray" onclick="openBillMsg(true)">איפוס</button><button class="chip" onclick="bmsgCopy()">העתק</button><button class="btn btn-g" onclick="bmsgSend()">${ICO_WA}שלח</button></div></div></div>
 <div class="ov" id="m-pay" style="z-index:300;"><div class="modal"><div class="mh"><h3 id="pay-title">קבלת תשלום</h3><button class="mc" onclick="closeM('m-pay')">×</button></div><div class="mb">
   <div class="fg"><div class="fi full"><label>סכום ששולם (₪)</label><input id="p-amt" type="number" min="0" inputmode="numeric" oninput="payPreview()"></div>
   <div class="fi"><label>תאריך</label><input id="p-date" type="date"></div><div class="fi"><label>הערה</label><input id="p-note" type="text" placeholder="העברה, מזומן..."></div></div>
@@ -2220,17 +2222,34 @@ function renderBill(){
   let h=`<select onchange="_billPer=this.value;_billArm=false;renderBill()" style="width:100%;padding:10px;border:1.5px solid var(--gray3);border-radius:12px;background:var(--card);color:var(--gray);font-family:inherit;font-size:15px;margin-bottom:12px;">${opt('open','כל החוב הפתוח')}${months.map(m=>opt(m,'חודש '+m.slice(5)+'/'+m.slice(0,4))).join('')}</select>`;
   h+=`<div style="background:var(--green3);color:var(--green);border-radius:16px;padding:14px;margin-bottom:12px;"><div style="font-size:12px;opacity:.85;">${_billPer==='open'?'סך הכל לתשלום (ברוטו כולל חומרים)':'חיוב ברוטו לתקופה'}</div><div style="font-family:var(--head);font-size:30px;font-weight:800;">${fm(_billPer==='open'?unp:T.gross)}</div>${_billPer!=='open'?`<div style="font-size:13px;">מתוכו שולם ${fm(T.gross-unp)} · נשאר ${fm(unp)}</div>`:''}<div style="font-size:13px;margin-top:4px;">עבודה ${fm(T.lab)} · חומרים ${fm(T.mat)} · תוספת על חומרים ${fm(T.prf)}</div></div>`;
   if(old>0)h+=`<div style="background:var(--gray2);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:13px;">בנוסף חוב ידני שנרשם בכרטיס הלקוח: <b>${fm(old)}</b></div>`;
-  h+=rows.length?rows.map(v=>`<div style="padding:10px 0;border-top:1px solid var(--gray3);"><div style="display:flex;justify-content:space-between;gap:8px;"><b>${fmtD(v.date)}${v.desc?' · '+_esc(v.desc):''}</b><b style="white-space:nowrap;">${fm(v.gross)}</b></div><div style="font-size:12px;color:var(--gray4);display:flex;justify-content:space-between;gap:8px;"><span>עבודה ${fm(v.lab)}${v.mat?' · חומרים '+fm(v.mat):''}${v.prf?' · תוספת '+fm(v.prf):''}</span><span style="color:${v.st==='paid'?'var(--green)':'var(--amber)'};font-weight:700;">${v.st==='paid'?'שולם':(v.part>0?'שולם '+fm(v.part)+' · נשאר '+fm(v.out):'לא שולם')}</span></div></div>`).join(''):'<div style="padding:16px;color:var(--gray4);text-align:center;">אין ביקורים בתקופה הזו</div>';
-  h+=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;"><button class="btn btn-g" onclick="billWA()">${ICO_WA}שלח חשבון</button><button class="btn btn-g" onclick="openPay()" style="background:var(--amber);">קבל תשלום</button><button class="chip${c.billSplit?' on':''}" onclick="billSplitTog()">${c.billSplit?'✓ ':''}הפרד חומרים ועבודה בהודעה</button><button class="chip" onclick="billCopy()">העתק</button>${unp>0?`<button class="chip" onclick="billPaidAll()" style="${_billArm?'background:var(--red);color:#fff;':''}">${_billArm?'לחץ שוב לאישור: סמן הכל שולם':'סמן הכל כשולם'}</button>`:''}</div>`;
+  h+=rows.length?rows.map((v,ri)=>`<div style="padding:10px 0;border-top:1px solid var(--gray3);"><div style="display:flex;justify-content:space-between;gap:8px;"><b>${fmtD(v.date)}${(v.ev.billDesc||v.desc)?' · '+_esc(v.ev.billDesc||v.desc):''} <span onclick="editBillDesc(${ri})" style="cursor:pointer;padding:2px 6px;font-size:14px;" aria-label="ערוך כיתוב">✏️</span></b><b style="white-space:nowrap;">${fm(v.gross)}</b></div><div style="font-size:12px;color:var(--gray4);display:flex;justify-content:space-between;gap:8px;"><span>עבודה ${fm(v.lab)}${v.mat?' · חומרים '+fm(v.mat):''}${v.prf?' · תוספת '+fm(v.prf):''}</span><span style="color:${v.st==='paid'?'var(--green)':'var(--amber)'};font-weight:700;">${v.st==='paid'?'שולם':(v.part>0?'שולם '+fm(v.part)+' · נשאר '+fm(v.out):'לא שולם')}</span></div></div>`).join(''):'<div style="padding:16px;color:var(--gray4);text-align:center;">אין ביקורים בתקופה הזו</div>';
+  h+=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;"><button class="btn btn-g" onclick="billWA()">${ICO_WA}שלח חשבון</button><button class="btn btn-g" onclick="openPay()" style="background:var(--amber);">קבל תשלום</button><button class="chip${c.billSplit?' on':''}" onclick="billSplitTog()">${c.billSplit?'✓ ':''}הפרד חומרים ועבודה בהודעה</button><button class="chip" onclick="openBillMsg()">✏️ ערוך הודעה</button><button class="chip" onclick="billCopy()">העתק</button>${unp>0?`<button class="chip" onclick="billPaidAll()" style="${_billArm?'background:var(--red);color:#fff;':''}">${_billArm?'לחץ שוב לאישור: סמן הכל שולם':'סמן הכל כשולם'}</button>`:''}</div>`;
   h+=payListHtml(c);
   document.getElementById('bill-body').innerHTML=h;
 }
+
+let _bdEv=null;
+function editBillDesc(ri){
+  const c=D.clients.find(x=>x.id===_billId);if(!c)return;const v=billRows(c)[ri];if(!v)return;
+  _bdEv=v.ev;document.getElementById('bd-in').value=v.ev.billDesc||v.desc||'';openM('m-bd');
+}
+function saveBillDesc(reset){
+  if(!_bdEv)return;const t=document.getElementById('bd-in').value.trim();
+  if(reset||!t)delete _bdEv.billDesc;else _bdEv.billDesc=t;
+  saveData();closeM('m-bd');renderBill();toast(reset?'הכיתוב אופס':'הכיתוב נשמר');
+}
+function openBillMsg(reset){
+  const c=D.clients.find(x=>x.id===_billId);if(!c)return;
+  document.getElementById('bmsg-t').value=billText(c);openM('m-bmsg');
+}
+function bmsgSend(){const c=D.clients.find(x=>x.id===_billId);if(c)window.open(waLink(c.phone,document.getElementById('bmsg-t').value),'_blank');}
+function bmsgCopy(){try{navigator.clipboard.writeText(document.getElementById('bmsg-t').value).then(()=>toast('הועתק'),()=>toast('לא ניתן להעתיק'));}catch(e){toast('לא ניתן להעתיק');}}
 function billSplitTog(){const c=D.clients.find(x=>x.id===_billId);if(!c)return;c.billSplit=!c.billSplit;saveData();renderBill();toast(c.billSplit?'ההודעה תציג עבודה וחומרים בנפרד':'ההודעה תציג סכום כולל בלבד');}
 function billText(c){
   const fm=n=>Math.round(n).toLocaleString('he-IL'),rows=billRows(c).filter(v=>_billPer!=='open'||v.st==='unpaid');
   const unp=rows.filter(v=>v.st==='unpaid');
   let t=`שלום ${c.name}, סיכום חשבון${_billPer==='open'?'':' לחודש '+_billPer.slice(5)+'/'+_billPer.slice(0,4)}:\n`;
-  rows.forEach(v=>{t+=`${fmtD(v.date)}${v.desc?' '+v.desc:''}: ${(c.billSplit&&(v.mat+v.prf)>0)?'עבודה '+fm(v.lab)+' + חומרים '+fm(v.mat+v.prf)+' = ':''}${fm(v.gross)} ₪${v.st==='paid'?' (שולם)':(v.part>0?' (שולם '+fm(v.part)+', נשאר '+fm(v.out)+')':'')}\n`;});
+  rows.forEach(v=>{t+=`${fmtD(v.date)}${(v.ev.billDesc||v.desc)?' '+(v.ev.billDesc||v.desc):''}: ${(c.billSplit&&(v.mat+v.prf)>0)?'עבודה '+fm(v.lab)+' + חומרים '+fm(v.mat+v.prf)+' = ':''}${fm(v.gross)} ₪${v.st==='paid'?' (שולם)':(v.part>0?' (שולם '+fm(v.part)+', נשאר '+fm(v.out)+')':'')}\n`;});
   t+=`סה״כ לתשלום: ${fm(unp.reduce((a,v)=>a+v.out,0))} ₪`;return t;
 }
 function billWA(){const c=D.clients.find(x=>x.id===_billId);if(c)window.open(waLink(c.phone,billText(c)),'_blank');}
