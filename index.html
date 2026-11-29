@@ -475,6 +475,13 @@ body.moving .cd .ce[data-k]:not(.sel):hover{outline:2px dashed var(--green);}
 .tv-t small{display:block;font-size:11px;font-weight:600;color:var(--gray4);}
 .cc-dur{border:1px dashed var(--gray3);border-radius:10px;padding:5px 6px;font-family:'Heebo',sans-serif;font-size:13px;background:var(--gray2);color:var(--gray);margin-inline-start:6px;}
 .cc-mid{flex-wrap:wrap;gap:8px;}
+/* DRAG */
+.ce[data-k],.vr-top[data-grab]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
+.drag-ghost{position:fixed;z-index:9999;pointer-events:none;transform:translate(-50%,-130%);background:var(--green);color:var(--onacc,#fff);padding:8px 14px;border-radius:12px;font-weight:800;font-size:14px;box-shadow:0 10px 28px rgba(0,0,0,.3);}
+body.dragging{overscroll-behavior:none;}
+.lifted{opacity:.35;}
+.cd.drop{outline:3px solid var(--green);outline-offset:-3px;background:var(--green3);}
+.ce.dropb,.vr.dropb{box-shadow:0 -3px 0 0 var(--green);}
 /* NEW LOOK */
 body{transition:background .3s,color .3s;}
 .topbar h2{font-family:var(--head);font-size:21px;font-weight:700;}
@@ -1872,18 +1879,60 @@ function undoMove(){
   saveData();renderCal();updateStats();renderDash();try{renderWeek();}catch(e){}
   const el=document.getElementById('toast-el');el.classList.remove('on');el.style.pointerEvents='';toast('הפעולה בוטלה');
 }
-// desktop drag & drop
+// drag & drop: mouse = drag at once, touch = short hold then drag (so scrolling still works)
 (function(){
-  let dr=null;
-  document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('.ce[data-k]');if(!c)return;dr={k:c.dataset.k,i:+c.dataset.i};try{e.dataTransfer.setData('text/plain','v');e.dataTransfer.effectAllowed='move';}catch(x){}});
-  document.addEventListener('dragover',e=>{if(dr&&e.target.closest&&e.target.closest('#cgrid .cd'))e.preventDefault();});
-  document.addEventListener('drop',e=>{
-    if(!dr)return;const cell=e.target.closest&&e.target.closest('#cgrid .cd');if(!cell||!cell.dataset.key){dr=null;return;}
-    e.preventDefault();const chip=e.target.closest('.ce[data-k]');const d0=dr;dr=null;
-    if(chip){if(chip.dataset.k===d0.k&&+chip.dataset.i===d0.i)return;moveVisitTo(d0.k,d0.i,chip.dataset.k,+chip.dataset.i);}
-    else moveVisitTo(d0.k,d0.i,cell.dataset.key,null);
+  let st=null,ghost=null,hi=[];
+  const clr=()=>{hi.forEach(e=>e.classList.remove('drop','dropb'));hi=[];};
+  const mark=(el,c)=>{if(el){el.classList.add(c);hi.push(el);}};
+  function target(x,y){
+    const el=document.elementFromPoint(x,y);if(!el)return null;
+    if(st.type==='row'){const r=el.closest('.vr[data-i]');if(r&&r.dataset.k===st.k)return {t:'row',el:r,i:+r.dataset.i};
+      const pb=el.closest('#dp-body,#day-panel');return pb?{t:'rowend'}:null;}
+    const chip=el.closest('.ce[data-k]');if(chip&&!(chip.dataset.k===st.k&&+chip.dataset.i===st.i))return {t:'chip',el:chip,k:chip.dataset.k,i:+chip.dataset.i};
+    const cell=el.closest('#cgrid .cd[data-key]');return cell?{t:'cell',el:cell,k:cell.dataset.key}:null;
+  }
+  function begin(){
+    st.on=true;document.body.classList.add('dragging');try{navigator.vibrate&&navigator.vibrate(18);}catch(e){}
+    ghost=document.createElement('div');ghost.className='drag-ghost';ghost.textContent=st.name;document.body.appendChild(ghost);
+    st.src.classList.add('lifted');
+  }
+  function end(drop){
+    clearTimeout(st&&st.timer);
+    if(st&&st.on){
+      window._noClick=Date.now();
+      if(drop){const t=target(st.x,st.y);
+        if(t){
+          if(st.type==='row'){if(t.t==='row'&&t.i!==st.i)moveVisitTo(st.k,st.i,st.k,t.i);else if(t.t==='rowend')moveVisitTo(st.k,st.i,st.k,null);}
+          else if(t.t==='chip')moveVisitTo(st.k,st.i,t.k,t.i);
+          else if(t.t==='cell')moveVisitTo(st.k,st.i,t.k,null);
+        }}
+      if(st.src)st.src.classList.remove('lifted');
+    }
+    clr();if(ghost){ghost.remove();ghost=null;}document.body.classList.remove('dragging');st=null;
+  }
+  document.addEventListener('pointerdown',e=>{
+    if(st||(e.pointerType==='mouse'&&e.button!==0))return;
+    const chip=e.target.closest&&e.target.closest('.ce[data-k]'),row=!chip&&e.target.closest&&e.target.closest('.vr-top[data-grab]');
+    if(!chip&&!row)return;
+    const r=row?row.closest('.vr'):null,k=chip?chip.dataset.k:r.dataset.k,i=+(chip?chip.dataset.i:r.dataset.i),ev=(D.cal[k]||[])[i];if(!ev)return;
+    st={type:chip?'chip':'row',k,i,name:ev.client||'',src:chip||r,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false,touch:e.pointerType!=='mouse'};
+    if(st.touch)st.timer=setTimeout(()=>{if(st&&!st.on)begin();},320);
   });
-  document.addEventListener('dragend',()=>{dr=null;});
+  document.addEventListener('pointermove',e=>{
+    if(!st)return;st.x=e.clientX;st.y=e.clientY;
+    const mv=Math.hypot(st.x-st.x0,st.y-st.y0);
+    if(!st.on){
+      if(st.touch){if(mv>10){clearTimeout(st.timer);st=null;}return;}
+      if(mv>6)begin();else return;
+    }
+    ghost.style.left=st.x+'px';ghost.style.top=st.y+'px';
+    clr();const t=target(st.x,st.y);
+    if(t){if(t.t==='chip')mark(t.el,'dropb');else if(t.t==='cell')mark(t.el,'drop');else if(t.t==='row')mark(t.el,'dropb');}
+  });
+  document.addEventListener('pointerup',()=>{if(st)end(true);});
+  document.addEventListener('pointercancel',()=>{if(st)end(false);});
+  document.addEventListener('touchmove',e=>{if(st&&st.on)e.preventDefault();},{passive:false});
+  document.addEventListener('contextmenu',e=>{if(st&&st.on)e.preventDefault();});
 })();
 
 
@@ -2427,6 +2476,10 @@ function updateStats(){
 }
 
 // ═══════════════ DASHBOARD ═══════════════
+function dashPaid(k,i){
+  const ev=(D.cal[k]||[])[i];if(!ev)return;
+  ev.done=true;ev.paid=true;saveData();renderCal();updateStats();renderDash();toast('סומן כשולם: '+ev.client);
+}
 function evGross(ev){return _num(ev.price)+_num(ev.materials)+_num(ev.profit);}
 function renderDash(){
   try{renderTodayScreen();renderTodayPlan();}catch(e){console.error(e);}
@@ -2448,10 +2501,10 @@ function renderDash(){
   const dup=document.getElementById('dash-unpaid');
   const unpaidEvs=[];
   Object.entries(D.cal||{}).forEach(([k,evs])=>{
-    evs.forEach(ev=>{
+    evs.forEach((ev,ei)=>{
       if(!ev.isNote&&ev.done&&!ev.paid&&!ev.cancelled){
         const p=evGross(ev)-(ev.paidPart||0);
-        if(p>0){const pts=k.split('-');unpaidEvs.push({...ev,key:k,dateLabel:pts[2]+'/'+pts[1],gross:p});}
+        if(p>0){const pts=k.split('-');unpaidEvs.push({...ev,key:k,dateLabel:pts[2]+'/'+pts[1],gross:p,ei});}
       }
     });
   });
@@ -2466,7 +2519,7 @@ function renderDash(){
         <div style="flex:1;"><div style="font-size:13px;font-weight:700;">${ev.client}</div><div style="font-size:11px;color:var(--gray4);">${ev.dateLabel} · ${ev.desc||''}${ev.paidPart?' · שולם חלקית '+Math.round(ev.paidPart).toLocaleString('he-IL'):''}${(_num(ev.materials)+_num(ev.profit))>0?' · עבודה '+_num(ev.price).toLocaleString('he-IL')+' + חומרים '+(_num(ev.materials)+_num(ev.profit)).toLocaleString('he-IL'):''}</div></div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           <span style="font-size:13px;font-weight:800;color:var(--red);">${ev.gross.toLocaleString('he-IL')} ₪</span>
-          <button onclick="markPaidFromDash('${ev.key}','${ev.client}')" style="padding:5px 9px;background:var(--green3);color:var(--green);border:1px solid var(--green4);border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Heebo',sans-serif;">💰 שולם</button>
+          <button onclick="dashPaid('${ev.key}',${ev.ei})" style="min-width:64px;min-height:40px;padding:8px 12px;background:var(--green3);color:var(--green);border:1px solid var(--green4);border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;font-family:'Heebo',sans-serif;touch-action:manipulation;">✓ שולם</button>
           <button class="wa-btn" onclick="openWADirect('${ev.phone||''}','${ev.client}','debt')">📱</button>
         </div>
       </div>`),
@@ -2763,7 +2816,7 @@ function renderCal(){
     evs.slice(0,4).forEach((ev,ei)=>{
       if(ev.isNote){inner+=`<div class="ce ce-note">${ev.client}</div>`;return;}
       const sel=(moveState&&moveState.k===key&&moveState.i===ei)?' sel':'';
-      const at=` data-k="${key}" data-i="${ei}" draggable="true"`;
+      const at=` data-k="${key}" data-i="${ei}"`;
       if(ev.paid)inner+=`<div class="ce ce-paid${sel}"${at}>${ev.client}</div>`;
       else if(ev.done)inner+=`<div class="ce ce-done${sel}"${at}>${ev.client}</div>`;
       else if(ev.cancelled)inner+=`<div class="ce${sel}"${at} style="background:var(--red2);color:var(--red);text-decoration:line-through;">${ev.client}</div>`;
@@ -2774,8 +2827,7 @@ function renderCal(){
     el.dataset.key=key;
     el.onclick=(e)=>{
       const c=e.target.closest&&e.target.closest('.ce[data-k]');
-      if(c){chipTap(c.dataset.k,+c.dataset.i);return;}
-      if(moveState){moveVisitTo(moveState.k,moveState.i,key,null);return;}
+      if(Date.now()-(window._noClick||0)<500)return;
       window._selDate=key;showDay(key,d,m,y,el);
     };
     g.appendChild(el);
@@ -2823,8 +2875,8 @@ function showDay(key,d,m,y,el){
                 ev.done?'background:var(--blue2);border-right:3px solid #93c5fd;':
                 'background:var(--card);border-right:3px solid #fde68a;';
       const statusIcon=ev.cancelled?'בוטל':ev.paid?'שולם':ev.done?'בוצע':'מתוכנן';
-      return`<div class="vr" style="${bg}">
-        <div class="vr-top">
+      return`<div class="vr" data-k="${key}" data-i="${i}" style="${bg}">
+        <div class="vr-top" data-grab="1">
           <div class="vr-info">
             <div class="vr-cl">${vi+1}. ${ev.client} <span style="font-size:11px;font-weight:700;color:${ev.cancelled?'#9ca3af':ev.paid?'var(--green)':ev.done?'var(--blue)':'var(--amber)'};">${statusIcon}</span></div>
             <div class="vr-desc">${ev.desc||''}</div>
