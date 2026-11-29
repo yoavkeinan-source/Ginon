@@ -1014,6 +1014,11 @@ body{transition:background .3s,color .3s;}
   <div class="mb" id="pd-b"></div>
 </div></div>
 
+<div class="ov" id="m-pay"><div class="modal"><div class="mh"><h3 id="pay-title">קבלת תשלום</h3><button class="mc" onclick="closeM('m-pay')">×</button></div><div class="mb">
+  <div class="fg"><div class="fi full"><label>סכום ששולם (₪)</label><input id="p-amt" type="number" min="0" inputmode="numeric" oninput="payPreview()"></div>
+  <div class="fi"><label>תאריך</label><input id="p-date" type="date"></div><div class="fi"><label>הערה</label><input id="p-note" type="text" placeholder="העברה, מזומן..."></div></div>
+  <div id="p-prev" style="margin-top:12px;font-size:13px;color:var(--gray4);"></div></div>
+  <div class="mf"><button class="btn btn-gray" onclick="closeM('m-pay')">ביטול</button><button class="btn btn-g" onclick="savePay()">שמור תשלום</button></div></div></div>
 <div class="ov" id="m-bill"><div class="modal"><div class="mh"><h3 id="bill-title">תיק לקוח</h3><button class="mc" onclick="closeM('m-bill')">×</button></div><div class="mb" id="bill-body"></div></div></div>
 <div class="ov" id="m-ccard"><div class="modal"><div class="mh"><h3 id="cc-title">לקוח</h3><button class="mc" onclick="closeM('m-ccard')">×</button></div><div class="mb" id="cc-body"></div></div></div>
 <div class="ov" id="m-plan"><div class="modal">
@@ -1462,7 +1467,7 @@ function allVisits(){
     let st='todo';
     if(ev.cancelled)st='canc';else if(ev.paid)st='paid';else if(ev.done)st='unpaid';
     const mat=_num(ev.materials),lab=_num(ev.price),prf=_num(ev.profit);
-    out.push({date:k,client:ev.client||'',desc:ev.desc||'',amt,st,mat,lab,prf,gross:lab+mat+prf,ev});
+    out.push({date:k,client:ev.client||'',desc:ev.desc||'',amt,st,mat,lab,prf,gross:lab+mat+prf,part:ev.paidPart||0,out:st==='unpaid'?Math.max(0,lab+mat+prf-(ev.paidPart||0)):0,ev});
   }));
   return out.sort((a,b)=>b.date<a.date?-1:b.date>a.date?1:0);
 }
@@ -1473,13 +1478,13 @@ function renderReports(){
   const sum=(a,f)=>a.filter(f).reduce((s,x)=>s+x.amt,0);
   const fm=n=>Math.round(n).toLocaleString('he-IL')+' ₪';
   document.getElementById('rp-total').textContent=fm(sum(v,x=>x.st==='paid'));
-  document.getElementById('rp-unpaid').textContent=fm(v.filter(x=>x.st==='unpaid').reduce((t,x)=>t+x.gross,0));
+  document.getElementById('rp-unpaid').textContent=fm(v.filter(x=>x.st==='unpaid').reduce((t,x)=>t+x.out,0));
   const vb=document.getElementById('rp-vat');if(vb){vb.style.display=vatMode()==='licensed'?'':'none';const t=sum(v,x=>x.st==='paid');document.getElementById('rp-vatv').textContent=fm(t*VAT_RATE/(1+VAT_RATE))+' מע"מ · '+fm(t/(1+VAT_RATE))+' לפני מע"מ';}
   document.getElementById('rp-visits').textContent=v.filter(x=>x.st==='paid'||x.st==='unpaid').length;
   document.getElementById('rp-canc').textContent=v.filter(x=>x.st==='canc').length;
   const months={};
   v.forEach(x=>{const m=x.date.slice(0,7);(months[m]=months[m]||{p:0,u:0,n:0});
-    if(x.st==='paid')months[m].p+=x.amt;if(x.st==='unpaid')months[m].u+=x.gross;if(x.st==='paid'||x.st==='unpaid')months[m].n++;});
+    if(x.st==='paid')months[m].p+=x.amt;if(x.st==='unpaid')months[m].u+=x.out;if(x.st==='paid'||x.st==='unpaid')months[m].n++;});
   const ms=Object.keys(months).sort().reverse();
   const mx=Math.max(1,...ms.map(m=>months[m].p));
   const MN=['ינו','פבר','מרץ','אפר','מאי','יונ','יול','אוג','ספט','אוק','נוב','דצמ'];
@@ -1487,7 +1492,7 @@ function renderReports(){
     return `<tr><td>${MN[+p[1]-1]} ${p[0]}</td><td><b>${fm(o.p)}</b></td><td>${o.u?fm(o.u):'-'}</td><td>${o.n}</td><td style="width:70px"><div class="rep-bar"><i style="width:${Math.round(o.p/mx*100)}%"></i></div></td></tr>`;}).join('')||'<tr><td colspan="5" style="text-align:center;color:var(--gray4)">אין נתונים</td></tr>';
   const cl={};
   v.forEach(x=>{if(!x.client)return;const o=(cl[x.client]=cl[x.client]||{p:0,u:0,n:0});
-    if(x.st==='paid')o.p+=x.amt;if(x.st==='unpaid')o.u+=x.gross;if(x.st==='paid'||x.st==='unpaid')o.n++;});
+    if(x.st==='paid')o.p+=x.amt;if(x.st==='unpaid')o.u+=x.out;if(x.st==='paid'||x.st==='unpaid')o.n++;});
   document.getElementById('rp-clients').innerHTML=Object.keys(cl).sort((a,b)=>cl[b].p-cl[a].p).map(n=>`<tr><td>${n}</td><td><b>${fm(cl[n].p)}</b></td><td>${cl[n].u?fm(cl[n].u):'-'}</td><td>${cl[n].n}</td></tr>`).join('')||'<tr><td colspan="4" style="text-align:center;color:var(--gray4)">אין נתונים</td></tr>';
   // yearly chart
   const ys=[...new Set(v.map(x=>x.date.slice(0,4)).concat([String(new Date().getFullYear())]))].sort().reverse();
@@ -1588,7 +1593,7 @@ function openClientCard(id){
   const vs=allVisits().filter(v=>v.client===c.name);
   const fm=n=>Math.round(n).toLocaleString('he-IL')+' ₪';
   const paid=vs.filter(v=>v.st==='paid').reduce((s,v)=>s+v.amt,0);
-  const unpaid=vs.filter(v=>v.st==='unpaid').reduce((s,v)=>s+v.gross,0);
+  const unpaid=vs.filter(v=>v.st==='unpaid').reduce((s,v)=>s+v.out,0);
   const n=vs.filter(v=>v.st==='paid'||v.st==='unpaid').length;
   const ph=(c.phone||'').replace(/'/g,'');const nm=c.name.replace(/'/g,"\\'");
   const addr=(c.addr||'').replace(/'/g,"\\'");
@@ -2160,22 +2165,23 @@ function renderBill(){
   const fm=n=>Math.round(n).toLocaleString('he-IL')+' ₪',rows=billRows(c);
   const months=[...new Set(allVisits().filter(v=>v.client===c.name&&(v.st==='paid'||v.st==='unpaid')).map(v=>v.date.slice(0,7)))].sort().reverse();
   const T=rows.reduce((t,v)=>({lab:t.lab+v.lab,mat:t.mat+v.mat,prf:t.prf+v.prf,gross:t.gross+v.gross}),{lab:0,mat:0,prf:0,gross:0});
-  const unp=rows.filter(v=>v.st==='unpaid').reduce((t,v)=>t+v.gross,0),old=parseFloat(c.debt||0)||0;
+  const unp=rows.filter(v=>v.st==='unpaid').reduce((t,v)=>t+v.out,0),old=parseFloat(c.debt||0)||0;
   document.getElementById('bill-title').textContent='תיק חיוב · '+c.name;
   const opt=(v,l)=>`<option value="${v}"${_billPer===v?' selected':''}>${l}</option>`;
   let h=`<select onchange="_billPer=this.value;_billArm=false;renderBill()" style="width:100%;padding:10px;border:1.5px solid var(--gray3);border-radius:12px;background:var(--card);color:var(--gray);font-family:inherit;font-size:15px;margin-bottom:12px;">${opt('open','כל החוב הפתוח')}${months.map(m=>opt(m,'חודש '+m.slice(5)+'/'+m.slice(0,4))).join('')}</select>`;
   h+=`<div style="background:var(--green3);color:var(--green);border-radius:16px;padding:14px;margin-bottom:12px;"><div style="font-size:12px;opacity:.85;">${_billPer==='open'?'סך הכל לתשלום (ברוטו כולל חומרים)':'חיוב ברוטו לתקופה'}</div><div style="font-family:var(--head);font-size:30px;font-weight:800;">${fm(_billPer==='open'?unp:T.gross)}</div>${_billPer!=='open'?`<div style="font-size:13px;">מתוכו שולם ${fm(T.gross-unp)} · נשאר ${fm(unp)}</div>`:''}<div style="font-size:13px;margin-top:4px;">עבודה ${fm(T.lab)} · חומרים ${fm(T.mat)} · תוספת על חומרים ${fm(T.prf)}</div></div>`;
   if(old>0)h+=`<div style="background:var(--gray2);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:13px;">בנוסף חוב ידני שנרשם בכרטיס הלקוח: <b>${fm(old)}</b></div>`;
-  h+=rows.length?rows.map(v=>`<div style="padding:10px 0;border-top:1px solid var(--gray3);"><div style="display:flex;justify-content:space-between;gap:8px;"><b>${fmtD(v.date)}${v.desc?' · '+_esc(v.desc):''}</b><b style="white-space:nowrap;">${fm(v.gross)}</b></div><div style="font-size:12px;color:var(--gray4);display:flex;justify-content:space-between;gap:8px;"><span>עבודה ${fm(v.lab)}${v.mat?' · חומרים '+fm(v.mat):''}${v.prf?' · תוספת '+fm(v.prf):''}</span><span style="color:${v.st==='paid'?'var(--green)':'var(--amber)'};font-weight:700;">${v.st==='paid'?'שולם':'לא שולם'}</span></div></div>`).join(''):'<div style="padding:16px;color:var(--gray4);text-align:center;">אין ביקורים בתקופה הזו</div>';
-  h+=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;"><button class="btn btn-g" onclick="billWA()">${ICO_WA}שלח חשבון</button><button class="chip" onclick="billCopy()">העתק</button>${unp>0?`<button class="chip" onclick="billPaidAll()" style="${_billArm?'background:var(--red);color:#fff;':''}">${_billArm?'לחץ שוב לאישור: סמן הכל שולם':'סמן הכל כשולם'}</button>`:''}</div>`;
+  h+=rows.length?rows.map(v=>`<div style="padding:10px 0;border-top:1px solid var(--gray3);"><div style="display:flex;justify-content:space-between;gap:8px;"><b>${fmtD(v.date)}${v.desc?' · '+_esc(v.desc):''}</b><b style="white-space:nowrap;">${fm(v.gross)}</b></div><div style="font-size:12px;color:var(--gray4);display:flex;justify-content:space-between;gap:8px;"><span>עבודה ${fm(v.lab)}${v.mat?' · חומרים '+fm(v.mat):''}${v.prf?' · תוספת '+fm(v.prf):''}</span><span style="color:${v.st==='paid'?'var(--green)':'var(--amber)'};font-weight:700;">${v.st==='paid'?'שולם':(v.part>0?'שולם '+fm(v.part)+' · נשאר '+fm(v.out):'לא שולם')}</span></div></div>`).join(''):'<div style="padding:16px;color:var(--gray4);text-align:center;">אין ביקורים בתקופה הזו</div>';
+  h+=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;"><button class="btn btn-g" onclick="billWA()">${ICO_WA}שלח חשבון</button><button class="btn btn-g" onclick="openPay()" style="background:var(--amber);">קבל תשלום</button><button class="chip" onclick="billCopy()">העתק</button>${unp>0?`<button class="chip" onclick="billPaidAll()" style="${_billArm?'background:var(--red);color:#fff;':''}">${_billArm?'לחץ שוב לאישור: סמן הכל שולם':'סמן הכל כשולם'}</button>`:''}</div>`;
+  h+=payListHtml(c);
   document.getElementById('bill-body').innerHTML=h;
 }
 function billText(c){
   const fm=n=>Math.round(n).toLocaleString('he-IL'),rows=billRows(c).filter(v=>_billPer!=='open'||v.st==='unpaid');
   const unp=rows.filter(v=>v.st==='unpaid');
   let t=`שלום ${c.name}, סיכום חשבון${_billPer==='open'?'':' לחודש '+_billPer.slice(5)+'/'+_billPer.slice(0,4)}:\n`;
-  rows.forEach(v=>{t+=`${fmtD(v.date)}${v.desc?' '+v.desc:''}: עבודה ${fm(v.lab)}${v.mat?' + חומרים '+fm(v.mat+v.prf):''} = ${fm(v.gross)} ₪${v.st==='paid'?' (שולם)':''}\n`;});
-  t+=`סה״כ לתשלום: ${fm(unp.reduce((a,v)=>a+v.gross,0))} ₪`;return t;
+  rows.forEach(v=>{t+=`${fmtD(v.date)}${v.desc?' '+v.desc:''}: עבודה ${fm(v.lab)}${v.mat?' + חומרים '+fm(v.mat+v.prf):''} = ${fm(v.gross)} ₪${v.st==='paid'?' (שולם)':(v.part>0?' (שולם '+fm(v.part)+', נשאר '+fm(v.out)+')':'')}\n`;});
+  t+=`סה״כ לתשלום: ${fm(unp.reduce((a,v)=>a+v.out,0))} ₪`;return t;
 }
 function billWA(){const c=D.clients.find(x=>x.id===_billId);if(c)window.open(waLink(c.phone,billText(c)),'_blank');}
 function billCopy(){const c=D.clients.find(x=>x.id===_billId);if(!c)return;try{navigator.clipboard.writeText(billText(c)).then(()=>toast('הועתק'),()=>toast('לא ניתן להעתיק'));}catch(e){toast('לא ניתן להעתיק');}}
@@ -2184,6 +2190,53 @@ function billPaidAll(){
   if(!_billArm){_billArm=true;renderBill();return;}
   const rows=billRows(c).filter(v=>v.st==='unpaid');rows.forEach(v=>{v.ev.paid=true;});
   _billArm=false;saveData();renderCal();updateStats();renderDash();try{renderClients();}catch(e){}renderBill();toast('סומנו כשולמו: '+rows.length);
+}
+
+
+// ═══════════════ PARTIAL PAYMENTS (ledger, oldest first) ═══════════════
+function openVisitsOf(c){
+  const out=[];Object.entries(D.cal||{}).forEach(([k,evs])=>(evs||[]).forEach(ev=>{if(!ev.isNote&&!ev.cancelled&&ev.done&&!ev.paid&&ev.client===c.name){const o=evGross(ev)-(ev.paidPart||0);if(o>0)out.push({k,ev,o});}}));
+  return out.sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0);
+}
+function planPay(c,amt){
+  let rem=amt;const al=[];
+  openVisitsOf(c).forEach(x=>{if(rem<=0)return;const t=Math.min(rem,x.o);al.push({...x,amt:t,full:t>=x.o-0.001});rem-=t;});
+  const debt=Math.min(Math.max(0,rem),parseFloat(c.debt||0)||0);rem-=debt;
+  return {al,debt,credit:Math.max(0,rem)};
+}
+function openPay(){
+  const c=D.clients.find(x=>x.id===_billId);if(!c)return;
+  document.getElementById('pay-title').textContent='קבלת תשלום · '+c.name;
+  document.getElementById('p-amt').value='';document.getElementById('p-date').value=_dk(new Date());document.getElementById('p-note').value='';
+  payPreview();openM('m-pay');
+}
+function payPreview(){
+  const c=D.clients.find(x=>x.id===_billId),a=parseFloat(document.getElementById('p-amt').value)||0,el=document.getElementById('p-prev');if(!c)return;
+  const owe=openVisitsOf(c).reduce((t,x)=>t+x.o,0)+(parseFloat(c.debt)||0);
+  if(!a){el.textContent='חוב נוכחי: '+Math.round(owe).toLocaleString('he-IL')+' ₪';return;}
+  const pl=planPay(c,a),full=pl.al.filter(x=>x.full).length,part=pl.al.filter(x=>!x.full).length;
+  el.innerHTML=`יכסה במלואן ${full} עבודות${part?' ועבודה אחת חלקית':''}.<br>יתרה לתשלום אחרי: <b>${Math.max(0,Math.round(owe-a)).toLocaleString('he-IL')} ₪</b>${pl.credit>0?'<br>שים לב: התשלום גבוה מהחוב, '+Math.round(pl.credit).toLocaleString('he-IL')+' ₪ יירשמו כיתרת זכות':''}`;
+}
+function savePay(){
+  const c=D.clients.find(x=>x.id===_billId),a=parseFloat(document.getElementById('p-amt').value)||0;
+  if(!c||a<=0){toast('הכנס סכום');return;}
+  const pl=planPay(c,a),allocs=pl.al.map(x=>{if(!x.ev.eid)x.ev.eid=Date.now()+'-'+Math.random().toString(36).slice(2,7);x.ev.paidPart=(x.ev.paidPart||0)+x.amt;if(x.full)x.ev.paid=true;return {k:x.k,eid:x.ev.eid,amt:x.amt,full:x.full};});
+  if(pl.debt)c.debt=Math.max(0,(parseFloat(c.debt)||0)-pl.debt);
+  D.pay=D.pay||[];D.pay.unshift({id:Date.now(),client:c.name,date:document.getElementById('p-date').value||_dk(new Date()),amount:a,note:document.getElementById('p-note').value.trim(),allocs,debtPart:pl.debt,credit:pl.credit});
+  saveData();closeM('m-pay');renderCal();updateStats();renderDash();try{renderClients();}catch(e){}renderBill();toast('התשלום נרשם');
+}
+let _payArm=null;
+function payDel(id){
+  if(_payArm!==id){_payArm=id;renderBill();return;}
+  const r=(D.pay||[]).find(x=>x.id===id);if(!r)return;
+  r.allocs.forEach(a=>{const ev=(D.cal[a.k]||[]).find(e=>e.eid===a.eid);if(ev){ev.paidPart=Math.max(0,(ev.paidPart||0)-a.amt);if(a.full)ev.paid=false;if(!ev.paidPart)delete ev.paidPart;}});
+  const c=D.clients.find(x=>x.name===r.client);if(c&&r.debtPart)c.debt=(parseFloat(c.debt)||0)+r.debtPart;
+  D.pay=D.pay.filter(x=>x.id!==id);_payArm=null;saveData();renderCal();updateStats();renderDash();try{renderClients();}catch(e){}renderBill();toast('התשלום בוטל');
+}
+function payListHtml(c){
+  const L=(D.pay||[]).filter(x=>x.client===c.name);if(!L.length)return '';
+  const fm=n=>Math.round(n).toLocaleString('he-IL')+' ₪',cr=L.reduce((t,x)=>t+(x.credit||0),0);
+  return `<div style="font-family:var(--head);font-size:17px;margin:18px 0 6px;">תשלומים שהתקבלו</div>${cr>0?`<div style="background:var(--green3);color:var(--green);border-radius:12px;padding:8px 12px;font-size:13px;margin-bottom:8px;">יתרת זכות של הלקוח: <b>${fm(cr)}</b></div>`:''}`+L.map(x=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--gray3);"><div><b style="color:var(--green);">${fm(x.amount)}</b><div style="font-size:12px;color:var(--gray4);">${fmtD(x.date)}${x.note?' · '+_esc(x.note):''}</div></div><button class="chip" style="${_payArm===x.id?'background:var(--red);color:#fff;':''}" onclick="payDel(${x.id})">${_payArm===x.id?'לחץ שוב למחיקה':'מחק'}</button></div>`).join('');
 }
 
 // ═══════════════ SMART ROUTE ORDER ═══════════════
@@ -2397,7 +2450,7 @@ function renderDash(){
   Object.entries(D.cal||{}).forEach(([k,evs])=>{
     evs.forEach(ev=>{
       if(!ev.isNote&&ev.done&&!ev.paid&&!ev.cancelled){
-        const p=evGross(ev);
+        const p=evGross(ev)-(ev.paidPart||0);
         if(p>0){const pts=k.split('-');unpaidEvs.push({...ev,key:k,dateLabel:pts[2]+'/'+pts[1],gross:p});}
       }
     });
@@ -2410,7 +2463,7 @@ function renderDash(){
     dup.innerHTML=[
       `<div style="display:flex;justify-content:space-between;padding:10px 14px;background:var(--gray2);font-weight:800;"><span>סה״כ לתשלום (כולל חומרים)</span><span style="color:var(--red);">${Math.round(_tot).toLocaleString('he-IL')} ₪</span></div>`,
       ...unpaidEvs.map(ev=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--gray3);background:var(--red2);">
-        <div style="flex:1;"><div style="font-size:13px;font-weight:700;">${ev.client}</div><div style="font-size:11px;color:var(--gray4);">${ev.dateLabel} · ${ev.desc||''}${(_num(ev.materials)+_num(ev.profit))>0?' · עבודה '+_num(ev.price).toLocaleString('he-IL')+' + חומרים '+(_num(ev.materials)+_num(ev.profit)).toLocaleString('he-IL'):''}</div></div>
+        <div style="flex:1;"><div style="font-size:13px;font-weight:700;">${ev.client}</div><div style="font-size:11px;color:var(--gray4);">${ev.dateLabel} · ${ev.desc||''}${ev.paidPart?' · שולם חלקית '+Math.round(ev.paidPart).toLocaleString('he-IL'):''}${(_num(ev.materials)+_num(ev.profit))>0?' · עבודה '+_num(ev.price).toLocaleString('he-IL')+' + חומרים '+(_num(ev.materials)+_num(ev.profit)).toLocaleString('he-IL'):''}</div></div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
           <span style="font-size:13px;font-weight:800;color:var(--red);">${ev.gross.toLocaleString('he-IL')} ₪</span>
           <button onclick="markPaidFromDash('${ev.key}','${ev.client}')" style="padding:5px 9px;background:var(--green3);color:var(--green);border:1px solid var(--green4);border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Heebo',sans-serif;">💰 שולם</button>
@@ -2673,7 +2726,7 @@ function renderCal(){
       const prof=parseFloat((ev.profit||'').toString().replace(/[^0-9.]/g,''))||0;
       const total=p+prof;
       const matc=parseFloat((ev.materials||'').toString().replace(/[^0-9.]/g,''))||0;grossM+=total+matc;matM+=matc;
-      if(total>0){exp+=total;if(ev.paid)inc+=total;else if(ev.done)unpaidCal+=total+matc;}
+      if(total>0){exp+=total;if(ev.paid)inc+=total;else if(ev.done){const pp=ev.paidPart||0;unpaidCal+=Math.max(0,total+matc-pp);if(pp)inc+=pp*total/(total+matc);}}
     });
   });
   const fmt=n=>n>0?n.toLocaleString()+' ₪':'0 ₪';
