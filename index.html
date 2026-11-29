@@ -611,6 +611,7 @@ body{transition:background .3s,color .3s;}
           <div style="text-align:center;"><div style="font-size:18px;font-weight:900;color:var(--red);" id="cal-visits">0</div><div style="font-size:10px;color:var(--gray4);">ביקורים</div></div>
           <div style="text-align:center;"><div style="font-size:18px;font-weight:900;color:var(--red);" id="cal-cancelled">0</div><div style="font-size:10px;color:var(--gray4);">בוטלו</div></div>
           <div style="text-align:center;"><div style="font-size:18px;font-weight:900;color:var(--amber);" id="cal-unpaid">0 ₪</div><div style="font-size:10px;color:var(--gray4);">לא שולם</div></div>
+          <div style="text-align:center;"><div style="font-size:18px;font-weight:900;color:var(--amber);" id="cal-mats">0 ₪</div><div style="font-size:10px;color:var(--gray4);">עלות חומרים</div></div>
           <div style="text-align:center;grid-column:span 2;"><div style="font-size:18px;font-weight:900;color:var(--gray);" id="cal-gross">0 ₪</div><div style="font-size:10px;color:var(--gray4);">ברוטו לתשלום (כולל חומרים)</div></div>
           <div style="text-align:center;"><div style="font-size:18px;font-weight:900;color:var(--red);" id="cal-workers">0 ₪</div><div style="font-size:10px;color:var(--gray4);">עלות עובדים</div></div>
           <div style="text-align:center;grid-column:span 2;"><div style="font-size:18px;font-weight:900;color:var(--green);" id="cal-net">0 ₪</div><div style="font-size:10px;color:var(--gray4);">נטו (נכנס פחות עובדים)</div></div>
@@ -2373,6 +2374,7 @@ function updateStats(){
 }
 
 // ═══════════════ DASHBOARD ═══════════════
+function evGross(ev){return _num(ev.price)+_num(ev.materials)+_num(ev.profit);}
 function renderDash(){
   try{renderTodayScreen();renderTodayPlan();}catch(e){console.error(e);}
   const now=new Date();
@@ -2395,8 +2397,8 @@ function renderDash(){
   Object.entries(D.cal||{}).forEach(([k,evs])=>{
     evs.forEach(ev=>{
       if(!ev.isNote&&ev.done&&!ev.paid&&!ev.cancelled){
-        const p=parseFloat((ev.price||'').toString().replace(/[^0-9.]/g,''))||0;
-        if(p>0){const pts=k.split('-');unpaidEvs.push({...ev,key:k,dateLabel:pts[2]+'/'+pts[1]});}
+        const p=evGross(ev);
+        if(p>0){const pts=k.split('-');unpaidEvs.push({...ev,key:k,dateLabel:pts[2]+'/'+pts[1],gross:p});}
       }
     });
   });
@@ -2404,11 +2406,13 @@ function renderDash(){
   if(!unpaidEvs.length&&!unpaidClients.length){
     dup.innerHTML='<div style="padding:12px;text-align:center;color:var(--gray4);font-size:13px;">אין חובות פתוחים 👍</div>';
   } else {
+    const _tot=unpaidEvs.reduce((t,e)=>t+e.gross,0)+unpaidClients.reduce((t,c)=>t+(parseFloat(c.debt)||0),0);
     dup.innerHTML=[
+      `<div style="display:flex;justify-content:space-between;padding:10px 14px;background:var(--gray2);font-weight:800;"><span>סה״כ לתשלום (כולל חומרים)</span><span style="color:var(--red);">${Math.round(_tot).toLocaleString('he-IL')} ₪</span></div>`,
       ...unpaidEvs.map(ev=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--gray3);background:var(--red2);">
-        <div style="flex:1;"><div style="font-size:13px;font-weight:700;">${ev.client}</div><div style="font-size:11px;color:var(--gray4);">${ev.dateLabel} · ${ev.desc||''}</div></div>
+        <div style="flex:1;"><div style="font-size:13px;font-weight:700;">${ev.client}</div><div style="font-size:11px;color:var(--gray4);">${ev.dateLabel} · ${ev.desc||''}${(_num(ev.materials)+_num(ev.profit))>0?' · עבודה '+_num(ev.price).toLocaleString('he-IL')+' + חומרים '+(_num(ev.materials)+_num(ev.profit)).toLocaleString('he-IL'):''}</div></div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-          <span style="font-size:13px;font-weight:800;color:var(--red);">${ev.price} ₪</span>
+          <span style="font-size:13px;font-weight:800;color:var(--red);">${ev.gross.toLocaleString('he-IL')} ₪</span>
           <button onclick="markPaidFromDash('${ev.key}','${ev.client}')" style="padding:5px 9px;background:var(--green3);color:var(--green);border:1px solid var(--green4);border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Heebo',sans-serif;">💰 שולם</button>
           <button class="wa-btn" onclick="openWADirect('${ev.phone||''}','${ev.client}','debt')">📱</button>
         </div>
@@ -2658,7 +2662,7 @@ function renderCal(){
   // Compute monthly stats
   const cy=calDate.getFullYear(),cm=calDate.getMonth();
   const mp=`${cy}-${String(cm+1).padStart(2,'0')}`;
-  let inc=0,exp=0,visits=0,canc=0,unpaidCal=0,grossM=0;
+  let inc=0,exp=0,visits=0,canc=0,unpaidCal=0,grossM=0,matM=0;
   Object.entries(D.cal||{}).forEach(([k,evs])=>{
     if(!k.startsWith(mp))return;
     evs.forEach(ev=>{
@@ -2668,7 +2672,7 @@ function renderCal(){
       const p=parseFloat((ev.price||'').toString().replace(/[^0-9.]/g,''))||0;
       const prof=parseFloat((ev.profit||'').toString().replace(/[^0-9.]/g,''))||0;
       const total=p+prof;
-      const matc=parseFloat((ev.materials||'').toString().replace(/[^0-9.]/g,''))||0;grossM+=total+matc;
+      const matc=parseFloat((ev.materials||'').toString().replace(/[^0-9.]/g,''))||0;grossM+=total+matc;matM+=matc;
       if(total>0){exp+=total;if(ev.paid)inc+=total;else if(ev.done)unpaidCal+=total+matc;}
     });
   });
@@ -2683,6 +2687,7 @@ function renderCal(){
   if(ve)ve.textContent=visits;
   if(ce)ce.textContent=canc;
   if(ue)ue.textContent=_calStatsHidden?'••••':fmt(unpaidCal);
+  const me=document.getElementById('cal-mats');if(me)me.textContent=_calStatsHidden?'••••':fmt(matM);
   const ge=document.getElementById('cal-gross');if(ge)ge.textContent=_calStatsHidden?'••••':fmt(grossM);
   const wc=monthWorkerCost(mp),we=document.getElementById('cal-workers'),ne=document.getElementById('cal-net');
   if(we)we.textContent=_calStatsHidden?'••••':fmt(wc);
@@ -2772,7 +2777,7 @@ function showDay(key,d,m,y,el){
             <div class="vr-desc">${ev.desc||''}</div>
             <div class="vr-time">${ev.time?(ev.time+(ev.cancelled?'':'–'+_fmin(_tmin(ev.time)+evDur(ev)))):''}${ev.cancelled?'':' · '+fmtDur(evDur(ev))}${(ev.travel&&ev.travelFrom)?' · נסיעה '+ev.travel+' דק׳'+(ev.travelKm?' ('+ev.travelKm+' ק״מ)':''):''}</div>
           </div>
-          <div class="vr-price">${p>0?p.toLocaleString()+' ₪':''} ${ev.profit&&parseFloat(ev.profit)>0?'<span style="font-size:10px;color:var(--green);font-weight:700;">+'+parseFloat(ev.profit).toLocaleString()+' ₪ רווח</span>':''}</div>
+          <div class="vr-price">${p>0?p.toLocaleString()+' ₪':''} ${ev.profit&&parseFloat(ev.profit)>0?'<span style="font-size:10px;color:var(--green);font-weight:700;">+'+parseFloat(ev.profit).toLocaleString()+' ₪ רווח</span>':''}${_num(ev.materials)>0?'<div style="font-size:11px;color:var(--gray4);font-weight:600;">חומרים '+_num(ev.materials).toLocaleString('he-IL')+' ₪</div><div style="font-size:12px;font-weight:800;">סה״כ '+evGross(ev).toLocaleString('he-IL')+' ₪</div>':''}</div>
         </div>
         <div class="vr-acts">
           <button class="sbtn done ${ev.done?'on':''}" onclick="togVisit('${key}',${i},'done',this)">${ev.done?'✓ בוצע':'בוצע'}</button>
